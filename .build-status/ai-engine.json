@@ -1,0 +1,26 @@
+{
+  "session": "ai-engine",
+  "updatedAt": "2026-12-14T15:00:00Z",
+  "phases": [
+    {
+      "number": 3,
+      "title": "AI chat",
+      "status": "done",
+      "note": "Adapters, /api/chat streaming route, data functions, chat UI at /chat and /chat/[id] (catch-all), live ChatComposer"
+    },
+    {
+      "number": 4,
+      "title": "Model routing",
+      "status": "done",
+      "note": "Fallback router with retries, cooldown, mid-stream continuation, usage logging; /models manager with order, on/off, preferred model, usage stats; users can paste their own provider keys (encrypted, AES-256-GCM, GAIA_KEYS_SECRET)"
+    },
+    {
+      "number": 6,
+      "title": "Project intelligence",
+      "status": "done",
+      "note": "Context builder, summaries, memory extraction, ProjectMemoryPanel (wrap in Suspense)"
+    }
+  ],
+  "verified": "npm run typecheck, eslint on owned paths, npm test (117 passing), npm run test:db (39 passing). Live provider calls and Supabase not tested: no keys or project on this machine.",
+  "pendingMigration": "supabase/migrations/20261214100000_user_provider_keys.sql (needs applying to the live project by Main)"
+}

@@ -1,0 +1,7 @@
+{
+  "session": "workspace",
+  "updatedAt": "2026-12-14T12:35:00Z",
+  "phases": [
+    { "number": 5, "title": "Coding workspace", "status": "done", "note": "Explorer, Monaco editor, sandboxed preview, diff proposals, AI agent via fallback router. Typecheck, lint and 74 workspace tests pass; not tested live (no Supabase/API keys)." }
+  ]
+}

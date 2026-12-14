@@ -1,0 +1,24 @@
+{
+  "session": "main",
+  "updatedAt": "2026-12-14T06:40:00Z",
+  "phases": [
+    {
+      "number": 1,
+      "title": "Foundation",
+      "status": "done",
+      "note": "Shell, sidebar, themes, design system"
+    },
+    {
+      "number": 2,
+      "title": "Accounts and database",
+      "status": "done",
+      "note": "Schema + RLS 39/39; auth, setup, projects, account built. Live sign-in untested until Supabase keys are added"
+    },
+    {
+      "number": 7,
+      "title": "Deployment",
+      "status": "in_progress",
+      "note": "Integrated; build, lint, 103 unit + 39 DB tests pass. Waiting for Supabase keys, then live test and Vercel deploy"
+    }
+  ]
+}

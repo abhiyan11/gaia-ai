@@ -1,0 +1,208 @@
+/*
+ * Gaia AI design system
+ * ----------------------
+ * Concept: "strata". Gaia is the earth; the AI providers are stacked like
+ * rock layers, and when one layer fails the request drops to the next.
+ *
+ * Every color in the app comes from the variables below. Components never
+ * use raw hex values, so changing a token here re-themes the whole app.
+ *
+ * Light theme = "limestone" (cool, pale stone)
+ * Dark theme  = "basalt"    (deep volcanic rock)
+ */
+
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* The dark: variant applies when <html> has class="dark" (set by next-themes). */
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  /* Fonts are loaded in src/app/layout.tsx with next/font. */
+  --font-sans: var(--font-geologica), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-geologica), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Gaia-specific tokens */
+  --color-ochre: var(--ochre);
+  --color-stratum-1: var(--stratum-1);
+  --color-stratum-2: var(--stratum-2);
+  --color-stratum-3: var(--stratum-3);
+  --color-stratum-4: var(--stratum-4);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* ---------- Light theme: limestone ---------- */
+:root {
+  --radius: 0.625rem;
+
+  --background: #eef1ec;
+  --foreground: #18211d;
+  --card: #f7f8f5;
+  --card-foreground: #18211d;
+  --popover: #f7f8f5;
+  --popover-foreground: #18211d;
+
+  /* Malachite: the one accent used for primary actions and focus. */
+  --primary: #1d6b57;
+  --primary-foreground: #f2f7f4;
+  --secondary: #e2e7e1;
+  --secondary-foreground: #18211d;
+  --muted: #e2e7e1;
+  --muted-foreground: #53605a;
+  --accent: #dfe6e0;
+  --accent-foreground: #18211d;
+  --destructive: #b4402f;
+  --border: #d3dad3;
+  --input: #c9d1ca;
+  --ring: #1d6b57;
+
+  /* Ochre marks warnings and provider switches. */
+  --ochre: #8f6115;
+
+  /* Strata: one color per provider layer in the routing order. */
+  --stratum-1: #1d6b57;
+  --stratum-2: #b0822e;
+  --stratum-3: #9b4f3f;
+  --stratum-4: #4e6a86;
+
+  --chart-1: #1d6b57;
+  --chart-2: #b0822e;
+  --chart-3: #9b4f3f;
+  --chart-4: #4e6a86;
+  --chart-5: #7d8a83;
+
+  --sidebar: #e5e9e3;
+  --sidebar-foreground: #18211d;
+  --sidebar-primary: #1d6b57;
+  --sidebar-primary-foreground: #f2f7f4;
+  --sidebar-accent: #d7ded7;
+  --sidebar-accent-foreground: #18211d;
+  --sidebar-border: #d0d7d0;
+  --sidebar-ring: #1d6b57;
+}
+
+/* ---------- Dark theme: basalt ---------- */
+.dark {
+  --background: #131a17;
+  --foreground: #e3e9e4;
+  --card: #19221e;
+  --card-foreground: #e3e9e4;
+  --popover: #1c2622;
+  --popover-foreground: #e3e9e4;
+
+  --primary: #5fbf9f;
+  --primary-foreground: #0c1512;
+  --secondary: #222d28;
+  --secondary-foreground: #e3e9e4;
+  --muted: #202a26;
+  --muted-foreground: #95a59d;
+  --accent: #24302b;
+  --accent-foreground: #e3e9e4;
+  --destructive: #e0715f;
+  --border: #2a3631;
+  --input: #34423c;
+  --ring: #5fbf9f;
+
+  --ochre: #dcaa55;
+
+  --stratum-1: #5fbf9f;
+  --stratum-2: #d6a14a;
+  --stratum-3: #c97a66;
+  --stratum-4: #7f9fc0;
+
+  --chart-1: #5fbf9f;
+  --chart-2: #d6a14a;
+  --chart-3: #c97a66;
+  --chart-4: #7f9fc0;
+  --chart-5: #95a59d;
+
+  --sidebar: #0f1512;
+  --sidebar-foreground: #e3e9e4;
+  --sidebar-primary: #5fbf9f;
+  --sidebar-primary-foreground: #0c1512;
+  --sidebar-accent: #1d2723;
+  --sidebar-accent-foreground: #e3e9e4;
+  --sidebar-border: #222d28;
+  --sidebar-ring: #5fbf9f;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "ss01";
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+@layer utilities {
+  /*
+   * Geologica has a "sharpness" axis (SHRP). Headings use the sharp,
+   * chiselled cut; body text stays at the default, softer cut.
+   */
+  .type-chisel {
+    font-family: var(--font-heading);
+    font-variation-settings: "SHRP" 100;
+    letter-spacing: -0.02em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
