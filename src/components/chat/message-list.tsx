@@ -53,8 +53,8 @@ function SwitchNoticeRow({ notice }: { notice: NoticeView["notice"] }) {
     <p className="my-3 flex items-center gap-2 rounded-md border border-dashed px-3 py-1.5 text-xs text-muted-foreground" role="status">
       <ArrowRightLeft className="size-3.5 shrink-0 text-ochre" />
       <span>
-        Switched from <strong className="font-medium text-foreground/80">{providerName(notice.from.providerId)}</strong> to{" "}
-        <strong className="font-medium text-foreground/80">{providerName(notice.to.providerId)}</strong> ({failureLabel(notice.reason)})
+        Switched from <strong className="font-medium text-foreground/80">{providerName(notice.from.providerId, notice.from.label)}</strong> to{" "}
+        <strong className="font-medium text-foreground/80">{providerName(notice.to.providerId, notice.to.label)}</strong> ({failureLabel(notice.reason)})
         {notice.afterPartialText ? ". The reply continues below without repeating." : "."}
       </span>
     </p>
@@ -66,7 +66,7 @@ function Segment({ segment, showBadge }: { segment: SegmentView; showBadge: bool
     <div>
       {showBadge ? (
         <div className="mb-2 flex flex-wrap items-center gap-2">
-          <ProviderBadge providerId={segment.providerId} modelId={segment.modelId} />
+          <ProviderBadge providerId={segment.providerId} modelId={segment.modelId} label={segment.label} />
           {segment.status === "interrupted" ? (
             <span className="rounded bg-ochre/15 px-1.5 py-0.5 text-[0.7rem] font-medium text-ochre">Interrupted</span>
           ) : null}
@@ -137,7 +137,7 @@ function AssistantMessage({
         const previous = turn.segments[index - 1];
         // Show the badge on the first part, and whenever the model changes.
         const showBadge =
-          !previous || previous.providerId !== segment.providerId || previous.modelId !== segment.modelId;
+          !previous || previous.providerId !== segment.providerId || previous.modelId !== segment.modelId || previous.label !== segment.label;
         return (
           <div key={segment.index}>
             {turn.notices
@@ -158,7 +158,7 @@ function AssistantMessage({
         <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
           <span className="size-2 animate-pulse rounded-full bg-primary" aria-hidden="true" />
           {turn.activity
-            ? `${turn.activity.phase === "trying" ? "Asking" : turn.activity.phase === "retrying" ? "Retrying" : "Waiting to retry"} ${providerName(turn.activity.providerId)} (${modelLabel(turn.activity.providerId, turn.activity.modelId)})…`
+            ? `${turn.activity.phase === "trying" ? "Asking" : turn.activity.phase === "retrying" ? "Retrying" : "Waiting to retry"} ${providerName(turn.activity.providerId, turn.activity.label)} (${modelLabel(turn.activity.providerId, turn.activity.modelId)})…`
             : "Connecting…"}
         </p>
       ) : null}

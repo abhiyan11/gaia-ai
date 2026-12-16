@@ -5,7 +5,8 @@ import { EmptyState } from "@/components/page-shell";
 import { failureLabel, type FailureKind } from "@/lib/ai/errors";
 import { modelLabel } from "@/lib/ai/models";
 import { PROVIDERS } from "@/lib/ai/providers";
-import { aggregateUsage, type UsageRow } from "@/lib/ai/usage-stats";
+import { listCustomApis } from "@/lib/ai/custom-apis";
+import { aggregateUsage, usageKey, type UsageRow } from "@/lib/ai/usage-stats";
 import { formatRelative } from "@/lib/format";
 import type { GaiaSupabaseClient } from "@/lib/supabase/server";
 
@@ -22,18 +23,23 @@ export async function UsageStats({ db }: { db: GaiaSupabaseClient }) {
   // Per-request data: never prerendered.
   await connection();
   const since = daysAgoIso(DAYS);
-  const { data, error } = await db
+  const [{ data, error }, customs] = await Promise.all([
+    db
     .from("model_usage")
-    .select("provider_id, model, status, prompt_tokens, completion_tokens, latency_ms, http_status, error_message, created_at")
+    .select("provider_id, custom_provider_id, model, status, prompt_tokens, completion_tokens, latency_ms, http_status, error_message, created_at")
     .gte("created_at", since)
     .order("created_at", { ascending: false })
-    .limit(5000);
+    .limit(5000),
+    listCustomApis(db),
+  ]);
+  const nameOf = (key: string) =>
+    PROVIDERS.find((p) => p.id === key)?.name ?? customs.find((c) => c.routeId === key)?.name ?? "Removed custom API";
 
   if (error) {
     return <p className="text-sm text-destructive">Could not load usage: {error.message}</p>;
   }
 
-  const summary = aggregateUsage(data as UsageRow[]);
+  const summary = aggregateUsage(data as unknown as UsageRow[]);
   if (summary.totals.requests === 0) {
     return (
       <EmptyState icon={Activity} title="No requests yet">
@@ -75,7 +81,7 @@ export async function UsageStats({ db }: { db: GaiaSupabaseClient }) {
           <tbody>
             {summary.byProvider.map((p) => (
               <tr key={p.providerId} className="border-b last:border-b-0">
-                <td className="py-2 pr-3">{PROVIDERS.find((x) => x.id === p.providerId)?.name}</td>
+                <td className="py-2 pr-3">{nameOf(p.providerId)}</td>
                 <td className="py-2 pr-3 text-right tabular-nums">{numberFormat.format(p.requests)}</td>
                 <td className="py-2 pr-3 text-right tabular-nums">{numberFormat.format(p.successes)}</td>
                 <td className="py-2 pr-3 text-right tabular-nums">{numberFormat.format(p.rateLimited)}</td>
@@ -102,7 +108,7 @@ export async function UsageStats({ db }: { db: GaiaSupabaseClient }) {
               <li key={`${row.created_at}-${i}`} className="px-3 py-2 text-sm">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                   <span className="font-medium">
-                    {PROVIDERS.find((x) => x.id === row.provider_id)?.name ?? row.provider_id}{" "}
+                    {nameOf(usageKey(row))}{" "}
                     <span className="font-normal text-muted-foreground">· {modelLabel(row.provider_id, row.model)}</span>
                   </span>
                   <span className="text-xs text-muted-foreground">{formatRelative(row.created_at)}</span>

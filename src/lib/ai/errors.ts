@@ -23,6 +23,8 @@ export type FailureKind = Exclude<UsageStatus, "success" | "interrupted">;
 
 export interface ClassifiedError {
   kind: FailureKind;
+  /** The provider says it no longer has this model (404 or matching text). Never stops the fallback chain. */
+  modelRetired?: boolean;
   /** HTTP status if the provider sent one. */
   httpStatus: number | null;
   /** Worth trying the same provider again after a short wait. */
@@ -129,6 +131,7 @@ const RATE_LIMIT_TEXT = /rate.?limit|too many requests|quota|resource.?exhausted
 const TIMEOUT_TEXT = /timed? ?out|timeout|deadline exceeded|ETIMEDOUT/i;
 const NETWORK_TEXT = /fetch failed|ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|socket hang up|network|overloaded|unavailable|bad gateway/i;
 const AUTH_TEXT = /invalid api key|api key not valid|unauthorized|authentication|permission denied|forbidden|invalid_api_key/i;
+const MODEL_GONE_TEXT = /model[^.]{0,60}(not found|does not exist|no longer|decommissioned|retired|not available)/i;
 const SAFETY_TEXT = /safety|content.?filter|blocked due to|prohibited content|responsible ai/i;
 
 export interface ClassifyOptions {
@@ -137,6 +140,8 @@ export interface ClassifyOptions {
   /** The user's stop button (or a closed tab) aborted the request. */
   aborted?: boolean;
   now?: number;
+  /** Keys in use: cut out of the error text in case a provider repeats them. */
+  secrets?: string[];
 }
 
 export function classifyError(rawError: unknown, options: ClassifyOptions = {}): ClassifiedError {
@@ -144,7 +149,9 @@ export function classifyError(rawError: unknown, options: ClassifyOptions = {}):
   const httpStatus = statusOf(error);
   const message = messageOf(error);
   const name = nameOf(error);
-  const detail = redactSecrets(`${httpStatus ? `HTTP ${httpStatus}: ` : ""}${message}`).slice(0, 300);
+  // Custom keys can look like anything, so remove the exact values before the pattern check.
+  const withoutKeys = (options.secrets ?? []).filter(Boolean).reduce((text, key) => text.split(key).join("[redacted]"), message);
+  const detail = redactSecrets(`${httpStatus ? `HTTP ${httpStatus}: ` : ""}${withoutKeys}`).slice(0, 300);
 
   const make = (
     kind: FailureKind,
@@ -177,6 +184,18 @@ export function classifyError(rawError: unknown, options: ClassifyOptions = {}):
     });
   }
 
+  if (name === "UnsafeAddressError") {
+    // Refused by our own guard (see url-guard.ts): retrying cannot help.
+    return make("provider_error", { retrySameProvider: false, fallback: true, cooldownMs: null, userMessage: message });
+  }
+  if (httpStatus !== null && httpStatus >= 300 && httpStatus < 400) {
+    return make("provider_error", {
+      retrySameProvider: false,
+      fallback: true,
+      cooldownMs: null,
+      userMessage: "The address redirects somewhere else, and Gaia doesn't follow redirects. Enter the final address.",
+    });
+  }
   if (httpStatus === 429 || (httpStatus === null && RATE_LIMIT_TEXT.test(message))) {
     const retryAfter = parseRetryAfter(headersOf(error), options.now);
     return make("rate_limited", {
@@ -199,7 +218,7 @@ export function classifyError(rawError: unknown, options: ClassifyOptions = {}):
       retrySameProvider: false,
       fallback: true,
       cooldownMs: COOLDOWNS.authError,
-      userMessage: "The provider rejected the API key. Check the key in .env.local.",
+      userMessage: "The provider rejected the API key. Check the key in Model manager.",
     });
   }
   if (httpStatus === 408 || httpStatus === 504) {
@@ -228,14 +247,15 @@ export function classifyError(rawError: unknown, options: ClassifyOptions = {}):
         userMessage: "The model declined to answer this request for safety reasons.",
       });
     }
+    const retired = httpStatus === 404 || MODEL_GONE_TEXT.test(message);
     return make("invalid_request", {
       retrySameProvider: false,
       fallback: true,
       cooldownMs: null,
-      userMessage:
-        httpStatus === 404
-          ? "The provider doesn't know this model. It may have been renamed or retired."
-          : "The provider could not accept this request (for example, it was too long for the model).",
+      modelRetired: retired,
+      userMessage: retired
+        ? "This model isn't available from this provider. It may have been renamed or retired, or the model ID may be wrong. Choose another one in Model manager under \"Model for Auto\"."
+        : "The provider could not accept this request (for example, it was too long for the model).",
     });
   }
 

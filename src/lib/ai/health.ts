@@ -12,7 +12,7 @@
  */
 
 import type { ClassifiedError, FailureKind } from "./errors";
-import type { ProviderId } from "./providers";
+import type { RouteId } from "./routes";
 
 export interface ProviderHealthState {
   consecutiveFailures: number;
@@ -36,24 +36,24 @@ const EMPTY: ProviderHealthState = {
 };
 
 export class ProviderHealth {
-  private states = new Map<ProviderId, ProviderHealthState>();
+  private states = new Map<RouteId, ProviderHealthState>();
 
   constructor(private readonly clock: () => number = Date.now) {}
 
-  get(providerId: ProviderId): ProviderHealthState {
+  get(providerId: RouteId): ProviderHealthState {
     return this.states.get(providerId) ?? EMPTY;
   }
 
-  isCoolingDown(providerId: ProviderId): boolean {
+  isCoolingDown(providerId: RouteId): boolean {
     return this.get(providerId).cooldownUntil > this.clock();
   }
 
   /** Milliseconds of rest left (0 when available). */
-  remainingCooldown(providerId: ProviderId): number {
+  remainingCooldown(providerId: RouteId): number {
     return Math.max(0, this.get(providerId).cooldownUntil - this.clock());
   }
 
-  recordSuccess(providerId: ProviderId): void {
+  recordSuccess(providerId: RouteId): void {
     this.states.set(providerId, { ...EMPTY, lastSuccessAt: this.clock() });
   }
 
@@ -62,7 +62,7 @@ export class ProviderHealth {
    * nothing about the provider's health, so they are ignored. A bad request
    * is about the request, not the provider, so it doesn't start a rest.
    */
-  recordFailure(providerId: ProviderId, failure: Pick<ClassifiedError, "kind" | "cooldownMs">): void {
+  recordFailure(providerId: RouteId, failure: Pick<ClassifiedError, "kind" | "cooldownMs">): void {
     if (failure.kind === "aborted" || failure.kind === "refused") return;
     const now = this.clock();
     const previous = this.get(providerId);

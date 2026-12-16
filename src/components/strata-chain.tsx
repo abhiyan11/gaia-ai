@@ -8,10 +8,10 @@ import { cn } from "@/lib/utils";
  * ProviderAvailability (with the user's order, on/off and rest state) both fit.
  */
 export interface StrataProvider {
-  id: ProviderInfo["id"];
+  id: string;
   name: string;
   summary?: string;
-  stratum: ProviderInfo["stratum"];
+  stratum: ProviderInfo["stratum"] | "custom";
   hasKey: boolean;
   /** Switched off in Model manager (defaults to on). */
   isEnabled?: boolean;
@@ -20,11 +20,12 @@ export interface StrataProvider {
 }
 
 /** Tailwind needs full class names written out, so map each token here. */
-const STRATUM_BG: Record<ProviderInfo["stratum"], string> = {
+const STRATUM_BG: Record<ProviderInfo["stratum"] | "custom", string> = {
   "stratum-1": "bg-stratum-1",
   "stratum-2": "bg-stratum-2",
   "stratum-3": "bg-stratum-3",
   "stratum-4": "bg-stratum-4",
+  custom: "bg-muted-foreground",
 };
 
 /**

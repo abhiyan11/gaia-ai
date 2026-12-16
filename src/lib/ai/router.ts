@@ -70,10 +70,10 @@ import {
 
 import { createSupabaseServerClient, type GaiaSupabaseClient } from "@/lib/supabase/server";
 
-import { getLanguageModel, hasApiKeys } from "./adapters";
-import { loadKeyRing } from "./user-keys";
+import { getLanguageModel, usableRoutes } from "./adapters";
+import { loadRoutes } from "./custom-apis";
 import { CONTINUE_PROMPT, ContinuationDeduper } from "./continuation";
-import { classifyError, failureLabel, type ClassifiedError, type FailureKind } from "./errors";
+import { classifyError, type ClassifiedError, type FailureKind } from "./errors";
 import {
   runWithFallback,
   type AttemptContext,
@@ -83,8 +83,9 @@ import {
 } from "./fallback";
 import { providerHealth } from "./health";
 import { modelLabel, type RoutingChoice } from "./models";
-import { buildAttemptPlan, type AttemptPlan, type PlannedAttempt } from "./plan";
-import { PROVIDERS, type ProviderId } from "./providers";
+import { buildAttemptPlan, type AttemptPlan, type PlannedAttempt, type ProviderPreference } from "./plan";
+import { PROVIDERS } from "./providers";
+import { catalogueIdOf, customApiIdOf, isCustomRoute, type LoadedRoutes, type RouteId } from "./routes";
 import { loadProviderPreferences } from "./settings";
 import type { AssistantMessageMetadata, GaiaChunk, GaiaUIMessage, SegmentStatus, SwitchNotice } from "./stream-types";
 import { logUsage, tokenCount } from "./usage";
@@ -109,7 +110,7 @@ export const DEFAULT_TIMEOUTS: RouterTimeouts = {
 /** One provider's part of a reply, handed to hooks.onSegmentEnd for saving. */
 export interface SegmentResult {
   /** null only for the "no provider could answer" error segment in Auto mode. */
-  providerId: ProviderId | null;
+  providerId: RouteId | null;
   modelId: string | null;
   text: string;
   status: SegmentStatus;
@@ -146,7 +147,7 @@ export interface RouterOutcome {
   status: FallbackOutcome["status"];
   text: string;
   finishedBy: PlannedAttempt | null;
-  failures: { providerId: ProviderId; modelId: string; kind: FailureKind; message: string }[];
+  failures: { providerId: RouteId; modelId: string; kind: FailureKind; message: string }[];
   savedMessageIds: string[];
 }
 
@@ -163,13 +164,33 @@ interface AttemptExtras {
   usage: { promptTokens: number | null; completionTokens: number | null };
 }
 
-function providerName(id: ProviderId): string {
+/** Custom APIs take their place in the user's order next to the built-in providers. */
+function withCustoms(preferences: ProviderPreference[], routes: LoadedRoutes): ProviderPreference[] {
+  return [
+    ...preferences,
+    ...routes.customs.map((c) => ({ providerId: c.routeId, priority: c.priority, isEnabled: c.isEnabled, preferredModel: c.modelId })),
+  ];
+}
+
+const labelsOf = (routes: LoadedRoutes) => Object.fromEntries(routes.customs.map((c) => [c.routeId, c.name]));
+
+const secretsOf = (routes: LoadedRoutes) =>
+  [...Object.values(routes.keys), ...routes.customs.map((c) => c.apiKey)].filter((k): k is string => Boolean(k));
+
+/** Usage rows share one catalogue id for all custom APIs, plus which one it was. */
+function usageRoute(route: RouteId) {
+  const apiId = customApiIdOf(route);
+  return { provider_id: catalogueIdOf(route), ...(apiId ? { custom_provider_id: apiId } : {}) };
+}
+
+function providerName(id: RouteId): string {
+  if (isCustomRoute(id)) return "Custom API";
   return PROVIDERS.find((p) => p.id === id)?.name ?? id;
 }
 
 /** "Groq (Llama 3.3 70B)" */
-export function describeModel(ref: { providerId: ProviderId; modelId: string }): string {
-  return `${providerName(ref.providerId)} (${modelLabel(ref.providerId, ref.modelId)})`;
+export function describeModel(ref: { providerId: RouteId; modelId: string; label?: string }): string {
+  return `${ref.label ?? providerName(ref.providerId)} (${modelLabel(ref.providerId, ref.modelId)})`;
 }
 
 function noProvidersMessage(routing: RoutingChoice, plan: AttemptPlan): string {
@@ -224,8 +245,8 @@ export function streamWithFallback(request: RouterRequest): RouterStream {
         for (const chunk of request.prelude ?? []) write(chunk);
 
         const db = await dbPromise;
-        // The user's own saved keys first, then the server's .env keys.
-        const keyRing = await loadKeyRing(db);
+        // The user's saved keys first, then the server's .env keys, plus their custom APIs.
+        const routes = await loadRoutes(db);
         const preferences =
           request.routing.mode === "auto"
             ? await loadProviderPreferences(db).catch((error: unknown) => {
@@ -236,8 +257,9 @@ export function streamWithFallback(request: RouterRequest): RouterStream {
             : [];
         const plan = buildAttemptPlan({
           routing: request.routing,
-          preferences,
-          hasKey: hasApiKeys(keyRing),
+          preferences: withCustoms(preferences, routes),
+          hasKey: usableRoutes(routes),
+    labels: labelsOf(routes),
           isCoolingDown: (id) => providerHealth.isCoolingDown(id),
         });
 
@@ -316,6 +338,7 @@ export function streamWithFallback(request: RouterRequest): RouterStream {
                 segment,
                 providerId: attempt.providerId,
                 modelId: attempt.modelId,
+                label: attempt.label,
                 continuation: context.partialText.length > 0,
               },
             });
@@ -346,7 +369,7 @@ export function streamWithFallback(request: RouterRequest): RouterStream {
 
           try {
             const result = streamText({
-              model: getLanguageModel(attempt.providerId, attempt.modelId, keyRing),
+              model: getLanguageModel(attempt.providerId, attempt.modelId, routes),
               instructions: request.system,
               messages,
               tools: request.tools,
@@ -485,6 +508,7 @@ export function streamWithFallback(request: RouterRequest): RouterStream {
           if (shouldSave) {
             const status: SegmentStatus = end.status === "interrupted" ? "interrupted" : "complete";
             const metadata: AssistantMessageMetadata = { routing: request.routing.mode };
+            if (attempt.label) metadata.label = attempt.label;
             if (pendingSwitches.length > 0) metadata.switches = pendingSwitches;
             if (end.status === "aborted") metadata.stopped = true;
             if (failure) metadata.failure = { kind: failure.kind, message: failure.userMessage };
@@ -518,7 +542,7 @@ export function streamWithFallback(request: RouterRequest): RouterStream {
           await logUsage(db, {
             conversation_id: request.conversationId,
             message_id: messageId,
-            provider_id: attempt.providerId,
+            ...usageRoute(attempt.providerId),
             model: attempt.modelId,
             status:
               end.status === "success"
@@ -542,6 +566,7 @@ export function streamWithFallback(request: RouterRequest): RouterStream {
           plan: plan.attempts,
           run,
           health: providerHealth,
+          secrets: secretsOf(routes),
           signal: request.abortSignal,
           callbacks: {
             onAttemptStart: (attempt, info) =>
@@ -552,6 +577,7 @@ export function streamWithFallback(request: RouterRequest): RouterStream {
                   phase: info.retry > 0 ? "retrying" : "trying",
                   providerId: attempt.providerId,
                   modelId: attempt.modelId,
+                  label: attempt.label,
                   attempt: info.retry,
                 },
               }),
@@ -559,7 +585,7 @@ export function streamWithFallback(request: RouterRequest): RouterStream {
               write({
                 type: "data-gaia-status",
                 transient: true,
-                data: { phase: "waiting", providerId: attempt.providerId, modelId: attempt.modelId, attempt: 0 },
+                data: { phase: "waiting", providerId: attempt.providerId, modelId: attempt.modelId, label: attempt.label, attempt: 0 },
               }),
             onAttemptEnd,
             onSwitch: (notice) => {
@@ -675,11 +701,16 @@ export interface GenerateRequest {
   maxOutputTokens?: number;
   timeoutMs?: number;
   abortSignal?: AbortSignal;
+  /** Keys and custom APIs to use; loaded from the database if omitted. */
+  routes?: LoadedRoutes;
+  /** Connection test: one request, no retry, and any accepted answer counts. */
+  isTest?: boolean;
+  onFailure?: (failure: ClassifiedError) => void;
 }
 
 export interface GenerateResult {
   text: string;
-  providerId: ProviderId;
+  providerId: RouteId;
   modelId: string;
 }
 
@@ -687,11 +718,12 @@ export async function generateWithFallback(request: GenerateRequest): Promise<Ge
   const routing = request.routing ?? { mode: "auto" };
   const preferences =
     routing.mode === "auto" ? await loadProviderPreferences(request.db).catch(() => []) : [];
-  const keyRing = await loadKeyRing(request.db);
+  const routes = request.routes ?? (await loadRoutes(request.db));
   const plan = buildAttemptPlan({
     routing,
-    preferences,
-    hasKey: hasApiKeys(keyRing),
+    preferences: withCustoms(preferences, routes),
+    hasKey: usableRoutes(routes),
+    labels: labelsOf(routes),
     isCoolingDown: (id) => providerHealth.isCoolingDown(id),
     purpose: request.purpose ?? "cheap",
   });
@@ -702,13 +734,15 @@ export async function generateWithFallback(request: GenerateRequest): Promise<Ge
   const outcome = await runWithFallback({
     plan: plan.attempts,
     health: providerHealth,
+          secrets: secretsOf(routes),
     signal: request.abortSignal,
+    ...(request.isTest ? { maxRetriesPerProvider: 0 } : {}),
     run: async (attempt) => {
       const startedAt = Date.now();
       const timeout = AbortSignal.timeout(request.timeoutMs ?? 60_000);
       try {
         const result = await generateText({
-          model: getLanguageModel(attempt.providerId, attempt.modelId, keyRing),
+          model: getLanguageModel(attempt.providerId, attempt.modelId, routes, request.isTest ? "test" : "chat"),
           instructions: request.system,
           prompt: request.prompt,
           maxOutputTokens: request.maxOutputTokens ?? 800,
@@ -717,7 +751,8 @@ export async function generateWithFallback(request: GenerateRequest): Promise<Ge
         });
         const text = result.text.trim();
         const res: AttemptResult = {
-          ok: text.length > 0,
+          // Reasoning models can spend a test's few tokens thinking: still a working key.
+          ok: text.length > 0 || request.isTest === true,
           aborted: false,
           refused: result.finishReason === "content-filter" && !text,
           timedOut: false,
@@ -751,7 +786,7 @@ export async function generateWithFallback(request: GenerateRequest): Promise<Ge
         const failure = "failure" in end ? end.failure : null;
         await logUsage(request.db, {
           conversation_id: request.conversationId,
-          provider_id: attempt.providerId,
+          ...usageRoute(attempt.providerId),
           model: attempt.modelId,
           status:
             end.status === "success"
@@ -773,46 +808,40 @@ export async function generateWithFallback(request: GenerateRequest): Promise<Ge
     },
   });
 
-  if (outcome.status !== "complete" || !outcome.finishedBy) return null;
+  if (outcome.status !== "complete" || !outcome.finishedBy) {
+    const last = outcome.failures.at(-1);
+    if (last) request.onFailure?.(last.failure);
+    return null;
+  }
   return { text: outcome.text, providerId: outcome.finishedBy.providerId, modelId: outcome.finishedBy.modelId };
 }
 
-/** A real, tiny request to one provider: is the key accepted and the model reachable? */
+/** One real, tiny request to one provider: is the key accepted and the model reachable? */
 export async function testProviderConnection(
   db: GaiaSupabaseClient,
-  providerId: ProviderId,
+  providerId: RouteId,
   modelId: string,
 ): Promise<{ ok: boolean; message: string; latencyMs: number }> {
   const startedAt = Date.now();
+  let reason: string | null = null;
   const result = await generateWithFallback({
     db,
     conversationId: null,
     system: "You are a connection test. Reply with the single word OK.",
     prompt: "Reply with OK.",
     routing: { mode: "manual", providerId, modelId },
-    maxOutputTokens: 16,
+    maxOutputTokens: 64,
     timeoutMs: 20_000,
+    isTest: true,
+    onFailure: (failure) => {
+      reason = failure.userMessage;
+    },
   }).catch((error: unknown) => {
-    console.error("[gaia] connection test:", error);
+    console.error("[gaia] connection test:", classifyError(error).detail);
     return null;
   });
   const latencyMs = Date.now() - startedAt;
-  if (result) return { ok: true, message: `Connected in ${(latencyMs / 1000).toFixed(1)} s.`, latencyMs };
-
-  // The usage log has the exact reason; read the newest row for this provider.
-  const { data } = await db
-    .from("model_usage")
-    .select("status, error_message")
-    .eq("provider_id", providerId)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const kind = data?.status && data.status !== "success" ? (data.status as FailureKind) : null;
-  return {
-    ok: false,
-    message: kind
-      ? `Failed: ${failureLabel(kind)}. ${data?.error_message ?? ""}`.trim()
-      : "Failed. Check the key and the model name.",
-    latencyMs,
-  };
+  return result
+    ? { ok: true, message: `Working, answered in ${(latencyMs / 1000).toFixed(1)} s.`, latencyMs }
+    : { ok: false, message: reason ?? "Check the key, the address and the model ID.", latencyMs };
 }

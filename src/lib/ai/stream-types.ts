@@ -18,11 +18,13 @@
 import type { UIMessage, UIMessageChunk } from "ai";
 
 import type { FailureKind } from "./errors";
-import type { ProviderId } from "./providers";
+import type { RouteId } from "./routes";
 
 export interface ModelRef {
-  providerId: ProviderId;
+  providerId: RouteId;
   modelId: string;
+  /** The name the user gave a custom API. */
+  label?: string;
 }
 
 export interface SwitchNotice {
@@ -37,11 +39,11 @@ export type SegmentStatus = "complete" | "interrupted" | "error";
 
 export type GaiaDataParts = {
   "gaia-conversation": { conversationId: string; title: string; created: boolean };
-  "gaia-status": { phase: "trying" | "retrying" | "waiting"; providerId: ProviderId; modelId: string; attempt: number };
-  "gaia-segment": { segment: number; providerId: ProviderId; modelId: string; continuation: boolean };
+  "gaia-status": { phase: "trying" | "retrying" | "waiting"; providerId: RouteId; modelId: string; label?: string; attempt: number };
+  "gaia-segment": { segment: number; providerId: RouteId; modelId: string; label?: string; continuation: boolean };
   "gaia-segment-end": {
     segment: number;
-    providerId: ProviderId;
+    providerId: RouteId;
     modelId: string;
     status: SegmentStatus;
     /** Database id of the saved message, when it was saved. */
@@ -58,6 +60,8 @@ export type GaiaChunk = UIMessageChunk<unknown, GaiaDataParts>;
 /** Stored in messages.metadata for assistant messages. Never secrets. */
 export interface AssistantMessageMetadata {
   routing?: "auto" | "manual";
+  /** Name of the custom API that wrote this part. */
+  label?: string;
   switches?: SwitchNotice[];
   stopped?: boolean;
   failure?: { kind: FailureKind | "no_providers"; message: string; details?: string[] };

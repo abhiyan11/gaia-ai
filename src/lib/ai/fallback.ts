@@ -78,6 +78,8 @@ export interface FallbackOptions {
   signal?: AbortSignal;
   maxRetriesPerProvider?: number;
   maxInvalidRequests?: number;
+  /** API keys in use: removed from error text in case a provider repeats them. */
+  secrets?: string[];
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   random?: () => number;
 }
@@ -165,7 +167,7 @@ export async function runWithFallback(options: FallbackOptions): Promise<Fallbac
         return outcome("refused", attempt, result.text);
       }
 
-      const failure = classifyError(result.error, { timedOut: result.timedOut });
+      const failure = classifyError(result.error, { timedOut: result.timedOut, secrets: options.secrets });
       failures.push({ attempt, failure });
 
       if (failure.kind === "refused") {
@@ -212,7 +214,7 @@ export async function runWithFallback(options: FallbackOptions): Promise<Fallbac
     }
 
     if (!lastFailure || !lastFailure.fallback) return outcome("failed", null);
-    if (lastFailure.kind === "invalid_request" && ++invalidRequests >= maxInvalidRequests) {
+    if (lastFailure.kind === "invalid_request" && !lastFailure.modelRetired && ++invalidRequests >= maxInvalidRequests) {
       return outcome("failed", null);
     }
 

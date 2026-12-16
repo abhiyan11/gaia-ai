@@ -103,7 +103,7 @@ check("assistant message with known provider accepted", !goodProv.error, goodPro
 
 // Catalogue
 const cat = await as(B, `select id from model_providers order by default_priority`);
-check("providers catalogue readable, 4 rows in order", cat.rows?.map((r) => r.id).join() === "nvidia,groq,gemini,openrouter");
+check("providers catalogue readable, built-ins in order, then custom", cat.rows?.map((r) => r.id).join() === "nvidia,groq,gemini,openrouter,custom");
 const catW = await as(B, `insert into model_providers (id, name, default_priority) values ('evil', 'Evil', 0)`);
 check("users cannot add providers", !!catW.error);
 

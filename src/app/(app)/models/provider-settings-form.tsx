@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ProviderAvailability } from "@/lib/ai/availability";
 import { MODEL_REGISTRY } from "@/lib/ai/models";
+import { isCustomRoute } from "@/lib/ai/routes";
 import { cn } from "@/lib/utils";
 
 import { saveProviderSettingsAction, testProviderAction } from "./actions";
@@ -17,6 +18,7 @@ const STRATUM_BG = {
   "stratum-2": "bg-stratum-2",
   "stratum-3": "bg-stratum-3",
   "stratum-4": "bg-stratum-4",
+  custom: "bg-muted-foreground",
 } as const;
 
 interface Row {
@@ -66,7 +68,8 @@ export function ProviderSettingsForm({ providers, canSave }: { providers: Provid
   function save() {
     startSaving(async () => {
       const result = await saveProviderSettingsAction(
-        rows.map((r) => ({ providerId: r.id, isEnabled: r.isEnabled, preferredModel: r.preferredModel.trim() || null })),
+        rows.map((r) => ({ providerId: r.id, isEnabled: r.isEnabled, // A custom API's model is edited in its own form.
+          preferredModel: isCustomRoute(r.id) ? null : r.preferredModel.trim() || null })),
       );
       if (result.error) {
         toast.error(result.error);
@@ -78,7 +81,7 @@ export function ProviderSettingsForm({ providers, canSave }: { providers: Provid
   }
 
   async function test(row: Row) {
-    const modelId = row.preferredModel.trim() || MODEL_REGISTRY[row.id].defaultModel;
+    const modelId = row.preferredModel.trim() || (isCustomRoute(row.id) ? "" : MODEL_REGISTRY[row.id].defaultModel);
     setTests((t) => ({ ...t, [row.id]: { pending: true } }));
     const result = await testProviderAction({ providerId: row.id, modelId }).catch(() => ({
       ok: false,
@@ -106,7 +109,7 @@ export function ProviderSettingsForm({ providers, canSave }: { providers: Provid
                     <p className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
                       {row.hasKey ? (
                         <span className="inline-flex items-center gap-1 text-primary">
-                          <CircleCheck className="size-3.5" /> Key added
+                          <CircleCheck className="size-3.5" /> {isCustomRoute(row.id) ? "Custom API" : "Key added"}
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1">
@@ -146,6 +149,10 @@ export function ProviderSettingsForm({ providers, canSave }: { providers: Provid
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 pl-8">
+                  {isCustomRoute(row.id) ? (
+                    <code className="max-w-xs flex-1 truncate font-mono text-xs">{row.preferredModel}</code>
+                  ) : (
+                    <>
                   <label htmlFor={`model-${row.id}`} className="text-xs text-muted-foreground">
                     Model for Auto
                   </label>
@@ -164,6 +171,8 @@ export function ProviderSettingsForm({ providers, canSave }: { providers: Provid
                       </option>
                     ))}
                   </datalist>
+                    </>
+                  )}
                   <Button
                     variant="outline"
                     size="sm"

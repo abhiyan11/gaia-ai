@@ -9,7 +9,6 @@
  * Pure code, unit tested.
  */
 
-import type { ProviderId } from "@/lib/ai/providers";
 import type {
   AssistantMessageMetadata,
   GaiaChunk,
@@ -20,7 +19,10 @@ import type {
 export interface SegmentView {
   /** Position in the reply (0, 1, …). */
   index: number;
-  providerId: ProviderId | null;
+  /** A built-in provider, "custom:<id>" while streaming, or "custom" when read back. */
+  providerId: string | null;
+  /** Name of a custom API. */
+  label?: string;
   modelId: string | null;
   text: string;
   reasoning: string;
@@ -49,7 +51,7 @@ export interface AssistantTurn {
   error: { message: string; details: string[]; code?: string } | null;
   status: "streaming" | "done";
   /** "Trying Groq…" while waiting for the first words. */
-  activity: { phase: "trying" | "retrying" | "waiting"; providerId: ProviderId; modelId: string } | null;
+  activity: { phase: "trying" | "retrying" | "waiting"; providerId: string; modelId: string; label?: string } | null;
 }
 
 export type Turn = UserTurn | AssistantTurn;
@@ -103,7 +105,7 @@ function updateLastSegment(turn: AssistantTurn, update: (s: SegmentView) => Segm
 export function applyChunk(turn: AssistantTurn, chunk: GaiaChunk): AssistantTurn {
   switch (chunk.type) {
     case "data-gaia-status":
-      return { ...turn, activity: { phase: chunk.data.phase, providerId: chunk.data.providerId, modelId: chunk.data.modelId } };
+      return { ...turn, activity: { phase: chunk.data.phase, providerId: chunk.data.providerId, modelId: chunk.data.modelId, label: chunk.data.label } };
     case "data-gaia-segment":
       return {
         ...turn,
@@ -113,6 +115,7 @@ export function applyChunk(turn: AssistantTurn, chunk: GaiaChunk): AssistantTurn
           {
             index: turn.segments.length,
             providerId: chunk.data.providerId,
+            label: chunk.data.label,
             modelId: chunk.data.modelId,
             text: "",
             reasoning: "",
@@ -217,7 +220,8 @@ export function turnsFromMessages(rows: StoredMessage[]): Turn[] {
     }
     current.segments.push({
       index: current.segments.length,
-      providerId: (row.provider_id as ProviderId | null) ?? null,
+      providerId: row.provider_id,
+      label: meta.label,
       modelId: row.model,
       text: row.content,
       reasoning: "",

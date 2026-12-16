@@ -22,7 +22,7 @@ export function keysSecretStatus(): KeysSecretStatus {
   return parseKeysSecret(raw) ? "ok" : "invalid";
 }
 
-function secret(): Buffer | null {
+export function keysSecret(): Buffer | null {
   return parseKeysSecret(process.env.GAIA_KEYS_SECRET);
 }
 
@@ -58,7 +58,7 @@ export async function listUserKeyHints(db: GaiaSupabaseClient): Promise<Partial<
 /** Keys to use for this request: the user's saved key first, then the server's .env key. */
 export async function loadKeyRing(db: GaiaSupabaseClient | null): Promise<KeyRing> {
   const ring = envKeyRing();
-  const key = secret();
+  const key = keysSecret();
   if (!db || !key) return ring;
   const { data, error } = await table(db).select("user_id, provider_id, ciphertext, iv, auth_tag, key_hint");
   if (error) {
@@ -79,7 +79,7 @@ export async function loadKeyRing(db: GaiaSupabaseClient | null): Promise<KeyRin
 }
 
 export async function saveUserKey(db: GaiaSupabaseClient, userId: string, providerId: ProviderId, apiKey: string): Promise<void> {
-  const key = secret();
+  const key = keysSecret();
   if (!key) throw new Error("Saving keys is turned off: GAIA_KEYS_SECRET is not set on the server.");
   const plain = apiKey.trim();
   const { error } = await table(db).upsert(

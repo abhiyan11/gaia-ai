@@ -7,6 +7,8 @@ import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import type { LanguageModel } from "ai";
 
 import { PROVIDERS, type ProviderId } from "./providers";
+import { isCustomRoute, type LoadedRoutes, type RouteId } from "./routes";
+import { createSafeFetch } from "./safe-fetch";
 
 /**
  * Provider adapters
@@ -43,8 +45,32 @@ export function hasApiKeys(ring: KeyRing = envKeyRing()): Record<ProviderId, boo
   return Object.fromEntries(PROVIDERS.map((p) => [p.id, Boolean(ring[p.id])])) as Record<ProviderId, boolean>;
 }
 
-export function getLanguageModel(providerId: ProviderId, modelId: string, ring: KeyRing = envKeyRing()): LanguageModel {
-  const apiKey = ring[providerId];
+/** Which routes can be used right now: built-ins with a key, plus every loaded custom API. */
+export function usableRoutes(routes: LoadedRoutes): Record<string, boolean> {
+  return { ...hasApiKeys(routes.keys), ...Object.fromEntries(routes.customs.map((c) => [c.routeId, true])) };
+}
+
+// Custom APIs go through the guarded fetch (see ./safe-fetch.ts). Tests read far less.
+const customFetch = createSafeFetch({ maxResponseBytes: 8 * 1024 * 1024 });
+const customTestFetch = createSafeFetch({ maxResponseBytes: 64 * 1024, timeoutMs: 20_000 });
+
+export function getLanguageModel(
+  providerId: RouteId,
+  modelId: string,
+  routes: LoadedRoutes = { keys: envKeyRing(), customs: [] },
+  purpose: "chat" | "test" = "chat",
+): LanguageModel {
+  if (isCustomRoute(providerId)) {
+    const custom = routes.customs.find((c) => c.routeId === providerId);
+    if (!custom) throw new Error("This custom API was removed, or its key can't be read.");
+    return createOpenAICompatible({
+      name: "custom",
+      baseURL: custom.baseUrl,
+      apiKey: custom.apiKey ?? undefined, // no key: no Authorization header
+      fetch: purpose === "test" ? customTestFetch : customFetch,
+    }).chatModel(modelId);
+  }
+  const apiKey = routes.keys[providerId];
   if (!apiKey) throw new MissingKeyError(providerId);
 
   switch (providerId) {

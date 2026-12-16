@@ -3,7 +3,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 
 import type { RoutingChoice } from "@/lib/ai/models";
-import { PROVIDERS, type ProviderId } from "@/lib/ai/providers";
+import { isRouteId } from "@/lib/ai/routes";
 
 /**
  * Remembers the model selector's choice in this browser (localStorage), so
@@ -22,11 +22,11 @@ function parseRouting(raw: string | null): RoutingChoice {
     const value = JSON.parse(raw) as Partial<RoutingChoice> & { providerId?: string; modelId?: string };
     if (
       value.mode === "manual" &&
-      PROVIDERS.some((p) => p.id === value.providerId) &&
+      isRouteId(value.providerId) &&
       typeof value.modelId === "string" &&
       value.modelId
     ) {
-      return { mode: "manual", providerId: value.providerId as ProviderId, modelId: value.modelId };
+      return { mode: "manual", providerId: value.providerId, modelId: value.modelId };
     }
   } catch {
     // Fall through to Auto.

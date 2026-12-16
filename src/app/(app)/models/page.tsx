@@ -7,12 +7,15 @@ import { KeyStatus, StrataChain, StrataChainSkeleton } from "@/components/strata
 import { Skeleton } from "@/components/ui/skeleton";
 import { UsageStats } from "@/components/usage/usage-stats";
 import { getProviderAvailability } from "@/lib/ai/availability";
+import { listCustomApis } from "@/lib/ai/custom-apis";
 import { PROVIDERS } from "@/lib/ai/providers";
+import { isCustomRoute } from "@/lib/ai/routes";
 import { keysSecretStatus } from "@/lib/ai/user-keys";
 import { getCurrentUser } from "@/lib/auth/session";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
+import { CustomApisForm } from "./custom-apis-form";
 import { ProviderKeysForm } from "./provider-keys-form";
 import { ProviderSettingsForm } from "./provider-settings-form";
 
@@ -43,7 +46,7 @@ export default function ModelsPage() {
             <ol className="list-decimal space-y-3 pl-5 text-sm leading-relaxed marker:text-muted-foreground">
               <li>Create a free key using the provider&apos;s &ldquo;Get a key&rdquo; link.</li>
               <li>Paste it into &ldquo;Your API keys&rdquo; and press Save.</li>
-              <li>Press &ldquo;Test&rdquo; to send one tiny request and check the key works.</li>
+              <li>Gaia sends one tiny request right away and shows whether the key works.</li>
             </ol>
             <p className="mt-4 flex gap-2 text-sm leading-relaxed text-muted-foreground">
               <KeyRound className="mt-0.5 size-4 shrink-0" />
@@ -96,7 +99,10 @@ async function ProviderSections() {
   const user = configured ? await getCurrentUser() : null;
   const db = user ? await createSupabaseServerClient() : null;
   const providers = await getProviderAvailability(db);
+  const customApis = db ? await listCustomApis(db) : [];
   const secretStatus = keysSecretStatus();
+  // Start the order form afresh when a provider or custom API is added, edited or removed.
+  const orderKey = providers.map((p) => `${p.id}|${p.name}|${p.hasKey}|${p.activeModel}`).join(",");
 
   return (
     <>
@@ -108,7 +114,7 @@ async function ProviderSections() {
             : "This is the default order. Sign in (with Supabase connected) to change it."
         }
       >
-        {db ? <ProviderSettingsForm providers={providers} canSave /> : <StrataChain providers={providers} detailed />}
+        {db ? <ProviderSettingsForm key={orderKey} providers={providers} canSave /> : <StrataChain providers={providers} detailed />}
       </Panel>
 
       <Panel
@@ -130,8 +136,19 @@ async function ProviderSections() {
                 , put it in <code className="font-mono text-[0.8rem]">.env.local</code>, and restart the server.
               </p>
             ) : null}
-            <ProviderKeysForm providers={providers} canSave={secretStatus === "ok"} />
+            <ProviderKeysForm providers={providers.filter((p) => !isCustomRoute(p.id))} canSave={secretStatus === "ok"} />
           </>
+        )}
+      </Panel>
+
+      <Panel
+        title="Custom APIs"
+        description="Add any service that speaks the OpenAI chat format. It joins the fallback order above and the model list in chat."
+      >
+        {db ? (
+          <CustomApisForm apis={customApis} canSaveKeys={secretStatus === "ok"} />
+        ) : (
+          <p className="text-sm text-muted-foreground">Sign in (with Supabase connected) to add your own APIs.</p>
         )}
       </Panel>
 

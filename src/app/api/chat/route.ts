@@ -1,8 +1,9 @@
 import { after } from "next/server";
 import { z } from "zod";
 
-import { hasApiKeys } from "@/lib/ai/adapters";
-import { loadKeyRing } from "@/lib/ai/user-keys";
+import { usableRoutes } from "@/lib/ai/adapters";
+import { loadRoutes } from "@/lib/ai/custom-apis";
+import { catalogueIdOf, isCustomRoute, isRouteId, type RouteId } from "@/lib/ai/routes";
 import { PROVIDERS } from "@/lib/ai/providers";
 import { streamWithFallback } from "@/lib/ai/router";
 import type { AssistantMessageMetadata } from "@/lib/ai/stream-types";
@@ -35,7 +36,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 // Replies can take a while on free tiers; allow up to 5 minutes.
 export const maxDuration = 300;
 
-const providerIdSchema = z.enum(PROVIDERS.map((p) => p.id) as [string, ...string[]]);
+const providerIdSchema = z.custom<RouteId>(isRouteId, { error: "Unknown provider." });
 
 const routingSchema = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("auto") }),
@@ -80,12 +81,12 @@ export async function POST(request: Request) {
   const body = parsed.data;
   const routing =
     body.routing.mode === "manual"
-      ? { mode: "manual" as const, providerId: body.routing.providerId as (typeof PROVIDERS)[number]["id"], modelId: body.routing.modelId }
+      ? { mode: "manual" as const, providerId: body.routing.providerId, modelId: body.routing.modelId }
       : { mode: "auto" as const };
 
   // No key at all: say so before saving anything.
   const db = await createSupabaseServerClient();
-  const keys = hasApiKeys(await loadKeyRing(db));
+  const keys = usableRoutes(await loadRoutes(db));
   if (!Object.values(keys).some(Boolean)) {
     return jsonError(
       503,
@@ -98,7 +99,9 @@ export async function POST(request: Request) {
     return jsonError(
       400,
       "provider_no_key",
-      `${info?.name ?? routing.providerId} has no API key. Add one in Model manager, or pick another model or choose Auto.`,
+      isCustomRoute(routing.providerId)
+        ? "That custom API was removed, or its saved key can't be read. Pick another model or choose Auto."
+        : `${info?.name ?? routing.providerId} has no API key. Add one in Model manager, pick another model, or choose Auto.`,
     );
   }
 
@@ -161,7 +164,7 @@ export async function POST(request: Request) {
               conversationId,
               content: segment.text,
               status: segment.status,
-              providerId: segment.providerId,
+              providerId: segment.providerId ? catalogueIdOf(segment.providerId) : null,
               model: segment.modelId,
               continuesMessageId: segment.continuesMessageId,
               promptTokens: segment.promptTokens,

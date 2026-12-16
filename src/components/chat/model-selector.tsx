@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { ProviderAvailability } from "@/lib/ai/availability";
 import { modelLabel, type RoutingChoice } from "@/lib/ai/models";
-import type { ProviderId } from "@/lib/ai/providers";
+import type { RouteId } from "@/lib/ai/routes";
 
 const AUTO = "auto";
 const valueOf = (choice: RoutingChoice) => (choice.mode === "auto" ? AUTO : `${choice.providerId}::${choice.modelId}`);
@@ -53,7 +53,7 @@ export function ModelSelector({
           onValueChange={(next) => {
             if (next === AUTO) return onChange({ mode: "auto" });
             const [providerId, ...rest] = next.split("::");
-            onChange({ mode: "manual", providerId: providerId as ProviderId, modelId: rest.join("::") });
+            onChange({ mode: "manual", providerId: providerId as RouteId, modelId: rest.join("::") });
           }}
         >
           <DropdownMenuRadioItem value={AUTO} className="items-start">

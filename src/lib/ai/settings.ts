@@ -32,14 +32,14 @@ export async function loadProviderPreferences(db: GaiaSupabaseClient): Promise<P
     }));
 }
 
-/** Save the full order. Priorities are rewritten as 1, 2, 3… in list order. */
+/** Save the built-in providers' place in the order. */
 export async function saveProviderPreferences(
   db: GaiaSupabaseClient,
-  ordered: { providerId: ProviderId; isEnabled: boolean; preferredModel: string | null }[],
+  ordered: { providerId: ProviderId; priority: number; isEnabled: boolean; preferredModel: string | null }[],
 ): Promise<void> {
-  const rows = ordered.map((p, index) => ({
+  const rows = ordered.map((p) => ({
     provider_id: p.providerId,
-    priority: index + 1,
+    priority: p.priority,
     is_enabled: p.isEnabled,
     preferred_model: p.preferredModel?.trim() || null,
   }));

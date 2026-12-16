@@ -11,6 +11,7 @@
  */
 
 import type { ProviderId } from "./providers";
+import type { RouteId } from "./routes";
 
 export interface ModelInfo {
   /** Exact ID the provider's API expects. */
@@ -29,39 +30,39 @@ export interface ProviderModels {
   models: ModelInfo[];
 }
 
+// Checked against each provider's published model list on 2026-12-15.
 export const MODEL_REGISTRY: Record<ProviderId, ProviderModels> = {
   nvidia: {
-    defaultModel: "meta/llama-3.3-70b-instruct",
+    defaultModel: "nvidia/nemotron-3.5-super-vl-120b-a12b",
     models: [
-      { id: "meta/llama-3.3-70b-instruct", label: "Llama 3.3 70B", note: "Strong all-rounder" },
-      { id: "openai/gpt-oss-120b", label: "GPT-OSS 120B", note: "Open-weight reasoning model" },
-      { id: "qwen/qwen2.5-coder-32b-instruct", label: "Qwen 2.5 Coder 32B", note: "Good at code" },
-      { id: "meta/llama-3.1-8b-instruct", label: "Llama 3.1 8B", note: "Small and quick", cheap: true },
+      { id: "nvidia/nemotron-3.5-super-vl-120b-a12b", label: "Nemotron 3.5 Super VL", note: "NVIDIA's 120B model" },
+      { id: "qwen/qwen4-35b-a3b", label: "Qwen4 35B", note: "Mid-size open model" },
+      { id: "z-ai/glm-5.3-flash", label: "GLM 5.3 Flash", note: "Lighter GLM model" },
+      { id: "nvidia/nemotron-3.5-lightning-30b-a3b", label: "Nemotron 3.5 Lightning", note: "Smaller 30B model", cheap: true },
     ],
   },
   groq: {
-    defaultModel: "llama-3.3-70b-versatile",
+    defaultModel: "openai/gpt-oss-120b",
     models: [
-      { id: "llama-3.3-70b-versatile", label: "Llama 3.3 70B", note: "Strong all-rounder, very fast" },
       { id: "openai/gpt-oss-120b", label: "GPT-OSS 120B", note: "Open-weight reasoning model" },
-      { id: "openai/gpt-oss-20b", label: "GPT-OSS 20B", note: "Lighter reasoning model" },
-      { id: "llama-3.1-8b-instant", label: "Llama 3.1 8B Instant", note: "Small and instant", cheap: true },
+      { id: "qwen/qwen3.8-27b", label: "Qwen3.8 27B (preview)", note: "Preview: Groq may remove it at short notice" },
+      { id: "openai/gpt-oss-20b", label: "GPT-OSS 20B", note: "Lighter reasoning model", cheap: true },
     ],
   },
   gemini: {
-    defaultModel: "gemini-2.5-flash",
+    defaultModel: "gemini-3.8-flash",
     models: [
-      { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash", note: "Fast, long context" },
-      { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash-Lite", note: "Lightest Gemini", cheap: true },
-      { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", note: "Most capable; tight free limits" },
+      { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash", note: "Stable Flash model" },
+      { id: "gemini-3.6-flash", label: "Gemini 3.6 Flash", note: "Older stable Flash model" },
+      { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite", note: "Lightest Gemini", cheap: true },
     ],
   },
   openrouter: {
-    defaultModel: "meta-llama/llama-3.3-70b-instruct:free",
+    defaultModel: "z-ai/glm-5.3:free",
     models: [
-      { id: "meta-llama/llama-3.3-70b-instruct:free", label: "Llama 3.3 70B (free)", note: "Free, small daily limit" },
-      { id: "qwen/qwen3-coder:free", label: "Qwen3 Coder (free)", note: "Free, good at code" },
-      { id: "openai/gpt-oss-20b:free", label: "GPT-OSS 20B (free)", note: "Free reasoning model", cheap: true },
+      { id: "z-ai/glm-5.3:free", label: "GLM 5.3 (free)", note: "Free, with daily limits" },
+      { id: "nvidia/nemotron-3-ultra-550b-a55b:free", label: "Nemotron 3 Ultra (free)", note: "Free, very large model" },
+      { id: "openrouter/free", label: "Any free model", note: "OpenRouter picks a free model for you", cheap: true },
     ],
   },
 };
@@ -96,4 +97,4 @@ export function modelLabel(providerId: string | null | undefined, modelId: strin
  */
 export type RoutingChoice =
   | { mode: "auto" }
-  | { mode: "manual"; providerId: ProviderId; modelId: string };
+  | { mode: "manual"; providerId: RouteId; modelId: string };

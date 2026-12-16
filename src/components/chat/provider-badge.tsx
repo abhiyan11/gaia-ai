@@ -1,5 +1,5 @@
 import { modelLabel } from "@/lib/ai/models";
-import { PROVIDERS, type ProviderId } from "@/lib/ai/providers";
+import { PROVIDERS } from "@/lib/ai/providers";
 import { cn } from "@/lib/utils";
 
 /** Tailwind needs full class names written out. */
@@ -10,7 +10,9 @@ const STRATUM_BG = {
   "stratum-4": "bg-stratum-4",
 } as const;
 
-export function providerName(providerId: string | null | undefined): string {
+export function providerName(providerId: string | null | undefined, label?: string | null): string {
+  if (label) return label;
+  if (providerId?.startsWith("custom")) return "Custom API";
   return PROVIDERS.find((p) => p.id === providerId)?.name ?? "Unknown provider";
 }
 
@@ -18,10 +20,13 @@ export function providerName(providerId: string | null | undefined): string {
 export function ProviderBadge({
   providerId,
   modelId,
+  label,
   className,
 }: {
-  providerId: ProviderId | null;
+  providerId: string | null;
   modelId: string | null;
+  /** Name of a custom API. */
+  label?: string | null;
   className?: string;
 }) {
   const info = PROVIDERS.find((p) => p.id === providerId);
@@ -31,7 +36,7 @@ export function ProviderBadge({
         aria-hidden="true"
         className={cn("size-2 shrink-0 rounded-[2px]", info ? STRATUM_BG[info.stratum] : "bg-muted-foreground")}
       />
-      <span className="font-medium text-foreground/80">{info?.name ?? "Unknown provider"}</span>
+      <span className="font-medium text-foreground/80">{providerName(providerId, label)}</span>
       {modelId ? (
         <>
           <span aria-hidden="true">·</span>

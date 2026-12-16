@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
+import { TestResultLine, type TestResult } from "./test-result";
 import { removeProviderKeyAction, saveProviderKeyAction, testProviderAction } from "./actions";
 
 export interface KeyFormProvider {
@@ -37,6 +38,7 @@ export function ProviderKeysForm({ providers, canSave }: { providers: KeyFormPro
 function KeyRow({ provider, canSave }: { provider: KeyFormProvider; canSave: boolean }) {
   const [value, setValue] = useState("");
   const [pending, start] = useTransition();
+  const [test, setTest] = useState<TestResult | null>(null);
   const router = useRouter();
   const inputId = `key-${provider.id}`;
 
@@ -63,6 +65,7 @@ function KeyRow({ provider, canSave }: { provider: KeyFormProvider; canSave: boo
             const result = await saveProviderKeyAction({ providerId: provider.id, apiKey: value });
             if (result.error) return void toast.error(result.error);
             setValue("");
+            setTest(result.test ?? null);
             toast.success(`${provider.name} key saved.`);
             router.refresh();
           });
@@ -80,7 +83,7 @@ function KeyRow({ provider, canSave }: { provider: KeyFormProvider; canSave: boo
           className="min-w-56 flex-1 font-mono"
         />
         <Button type="submit" size="sm" disabled={!canSave || pending || !value.trim()}>
-          Save
+          {pending ? "Working…" : "Save"}
         </Button>
         <Button
           type="button"
@@ -90,8 +93,7 @@ function KeyRow({ provider, canSave }: { provider: KeyFormProvider; canSave: boo
           onClick={() =>
             run(async () => {
               const result = await testProviderAction({ providerId: provider.id, modelId: provider.activeModel });
-              if (result.ok) toast.success(`${provider.name}: ${result.message}`);
-              else toast.error(`${provider.name}: ${result.message}`);
+              setTest(result);
             })
           }
         >
@@ -107,6 +109,7 @@ function KeyRow({ provider, canSave }: { provider: KeyFormProvider; canSave: boo
               run(async () => {
                 const result = await removeProviderKeyAction(provider.id);
                 if (result.error) return void toast.error(result.error);
+                setTest(null);
                 toast.success(`${provider.name} key removed.`);
                 router.refresh();
               })
@@ -116,6 +119,7 @@ function KeyRow({ provider, canSave }: { provider: KeyFormProvider; canSave: boo
           </Button>
         ) : null}
       </form>
+      <TestResultLine result={test} />
     </li>
   );
 }
